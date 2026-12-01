@@ -1340,7 +1340,7 @@ const saveS = () => store.set('settings', S);
 
 /* ---------- biten oyunları toplama ---------- */
 /* Google Apps Script web uygulamasının /exec adresi. Boşsa hiçbir şey gönderilmez. */
-const COLLECT_URL = 'https://script.google.com/macros/s/AKfycbyZ_w_GKgY32IvuUf5EU5cCWF5VdbdkLHH1pm_PNeD8MqrFhsmkr0vlC7FoekAbokii/exec';
+const COLLECT_URL = 'https://script.google.com/macros/s/AKfycbzOJVhb37UkL1lb56ZsNjwl1xG3fGucLdZEWfYXBGN210-vGZFzE_iTLlCTOr6ixOkG0w/exec';
 if (typeof S.share !== 'boolean') S.share = true;
 const sharing = () => !!COLLECT_URL && S.share;
 const outbox = () => { const o = store.get('outbox'); return Array.isArray(o) ? o : []; };
