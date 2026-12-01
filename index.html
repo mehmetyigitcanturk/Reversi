@@ -743,6 +743,7 @@ summary:active{opacity:.7}
 <body>
 <div id="frame"><div id="app"></div>
 <div id="modal"></div></div>
+<script src="vendor/peerjs.min.js"></script>
 <script>
 /* Reversi motoru: kurallar, bilgisayar rakibi, koç analizi. Tarayıcıda ve Node'da çalışır. */
 /* ---- hızlı çekirdek: tahta iki 32 bitlik yarım. Koçun araması ve oyun sonu tam hesabı ---- */
@@ -2745,24 +2746,66 @@ function toggleMute() {
 
 /* ---------- çevrim içi: oda kimliğiyle iki kişi ---------- */
 const OT = {
-  tr: { title: 'Çevrim içi', sub: 'Biri oda açar ve çıkan kimliği arkadaşına yollar. Arkadaşın kimliği yazıp katılınca oyun başlar. İkiniz de bu sayfayı açık tutun.', yourName: 'Adın', host: 'Oda aç', join: 'Odaya katıl', codePh: 'Oda kimliği', connecting: 'Bağlanıyor…', waitT: 'Arkadaşın bekleniyor', waitD: 'Bu kimliği arkadaşına gönder. O, “Odaya katıl” alanına yazınca oyun kendiliğinden başlar. Oda sahibi Koyu oynar ve başlar.', copy: 'Kimliği kopyala', copied: 'Kopyalandı.', leaveRoom: 'Odadan çık', badCode: 'Oda kimliği en az 4 harf ya da rakam olmalı.', noRoom: 'Bu kimlikte açık bir oda bulunamadı. Kimliği kontrol et; oda sahibinin sayfası açık olmalı.', full: 'Bu oda dolu: iki oyuncu zaten içeride.', na: 'Çevrim içi oyun bu görünümde çalışmıyor. Giriş yapmış olman ve sayfanın sahibiyle aynı kuruluşta ya da davetli olman gerekir.', err: 'Bağlanılamadı. Biraz sonra yeniden dene.', away: 'arkadaşın bağlı değil', game: 'Çevrim içi · oda {id}' },
-  en: { title: 'Online', sub: 'One of you opens a room and sends the ID to a friend. When your friend types it in and joins, the game starts. Both of you keep this page open.', yourName: 'Your name', host: 'Open a room', join: 'Join room', codePh: 'Room ID', connecting: 'Connecting…', waitT: 'Waiting for your friend', waitD: 'Send this ID to your friend. When they type it into “Join room”, the game starts by itself. The room owner plays Dark and starts.', copy: 'Copy the ID', copied: 'Copied.', leaveRoom: 'Leave the room', badCode: 'The room ID needs at least 4 letters or digits.', noRoom: 'No open room has this ID. Check the ID; the room owner’s page must be open.', full: 'This room is full: two players are already in.', na: 'Online play does not work in this view. You need to be signed in, and in the same organisation as the page’s owner or invited to it.', err: 'Could not connect. Try again in a moment.', away: 'your friend is offline', game: 'Online · room {id}' }
+  tr: { title: 'Çevrim içi', sub: 'Biri oda açar ve çıkan kimliği arkadaşına yollar. Arkadaşın kimliği yazıp katılınca oyun başlar. İkiniz de bu sayfayı açık tutun.', yourName: 'Adın', host: 'Oda aç', join: 'Odaya katıl', codePh: 'Oda kimliği', connecting: 'Bağlanıyor…', waitT: 'Arkadaşın bekleniyor', waitD: 'Bu kimliği arkadaşına gönder. O, “Odaya katıl” alanına yazınca oyun kendiliğinden başlar. Oda sahibi Koyu oynar ve başlar.', copy: 'Kimliği kopyala', copied: 'Kopyalandı.', leaveRoom: 'Odadan çık', badCode: 'Oda kimliği en az 4 harf ya da rakam olmalı.', noRoom: 'Bu kimlikte açık bir oda bulunamadı. Kimliği kontrol et; oda sahibinin sayfası açık olmalı.', full: 'Bu oda dolu: iki oyuncu zaten içeride.', na: 'Çevrim içi oyun yüklenemedi. İnternet bağlantını kontrol edip sayfayı yenile.', err: 'Bağlanılamadı. Biraz sonra yeniden dene.', away: 'arkadaşın bağlı değil', game: 'Çevrim içi · oda {id}' },
+  en: { title: 'Online', sub: 'One of you opens a room and sends the ID to a friend. When your friend types it in and joins, the game starts. Both of you keep this page open.', yourName: 'Your name', host: 'Open a room', join: 'Join room', codePh: 'Room ID', connecting: 'Connecting…', waitT: 'Waiting for your friend', waitD: 'Send this ID to your friend. When they type it into “Join room”, the game starts by itself. The room owner plays Dark and starts.', copy: 'Copy the ID', copied: 'Copied.', leaveRoom: 'Leave the room', badCode: 'The room ID needs at least 4 letters or digits.', noRoom: 'No open room has this ID. Check the ID; the room owner’s page must be open.', full: 'This room is full: two players are already in.', na: 'Online play could not load. Check your connection and reload the page.', err: 'Could not connect. Try again in a moment.', away: 'your friend is offline', game: 'Online · room {id}' }
 };
 const ot = (k, v) => { let s = OT[S.lang][k]; if (v) for (const [a, b] of Object.entries(v)) s = s.split('{' + a + '}').join(b); return s; };
 let ON = null, roomNS = null;
 const cleanId = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12);
 const cleanName = s => String(s || '').replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁠-⁯﻿]/g, '').trim().slice(0, 14);
 const mkId = () => { const a = 'abcdefghjkmnpqrstuvwxyz23456789'; let s = ''; for (let i = 0; i < 6; i++) s += a[Math.floor(Math.random() * a.length)]; return s; };
+/* GitHub sürümü: claude.ai'nin `room` yeteneği yerine PeerJS (WebRTC). Aynı arayüzü sunar:
+   join(kimlik) → { peers(), onPeers(f), presence(nesne), leave() }. Oda sahibi 'rv-<kimlik>-oth' adıyla kayıt olur, konuk ona bağlanır. */
 async function roomApi() {
-  if (roomNS) return roomNS;
-  try { roomNS = typeof claude !== 'undefined' && claude && claude.use ? await claude.use('room') : null; } catch (e) { roomNS = null; }
-  return roomNS;
+  if (typeof Peer === 'undefined') return null;
+  return { join: roomJoin };
+}
+function roomJoin(id, ID_HOST) {
+  const name = 'rv-' + id + '-oth';
+  return new Promise((resolve, reject) => {
+    const subs = new Set(); let conn = null, remote = null, mine = null, done = false, peer = null, tries = 0, gone = false;
+    const fire = () => subs.forEach(f => { try { f(); } catch (e) {} });
+    const send = () => { if (conn && conn.open && mine) { try { conn.send({ t: 'p', p: mine }); } catch (e) {} } };
+    const room = {
+      peers: () => remote ? [{ sameTab: false, kind: 'viewer', presence: remote }] : [],
+      onPeers: f => { subs.add(f); return () => subs.delete(f); },
+      presence: o => { mine = o; send(); return Promise.resolve(); },
+      leave: () => { gone = true; try { conn && conn.close(); } catch (e) {} try { peer && peer.destroy(); } catch (e) {} remote = null; return Promise.resolve(); }
+    };
+    const fail = code => { if (done) return; done = true; gone = true; try { peer && peer.destroy(); } catch (e) {} const e = new Error(code); e.code = code; reject(e); };
+    const ok = () => { if (done) return; done = true; resolve(room); };
+    const attach = c => {
+      conn = c; remote = null;
+      c.on('data', d => { if (d && d.t === 'p' && d.p && typeof d.p === 'object') { remote = d.p; ok(); fire(); } else if (d && d.t === 'full') fail('full'); });
+      c.on('close', () => { if (conn === c) { remote = null; fire(); } });
+      c.on('error', () => { if (conn === c) { remote = null; fire(); } });
+      if (c.open) send(); else c.on('open', send);
+    };
+    const host = !!ID_HOST;
+    const start = () => {
+      try { peer = host ? new Peer(name) : new Peer(); } catch (e) { fail('err'); return; }
+      peer.on('error', e => {
+        if (done) return;
+        if (e.type === 'unavailable-id' && host && tries++ < 4) { try { peer.destroy(); } catch (x) {} setTimeout(start, 2000); return; }
+        fail(e.type === 'peer-unavailable' ? 'noroom' : 'err');
+      });
+      peer.on('open', () => {
+        if (host) ok();
+        else { const c = peer.connect(name, { reliable: true }); attach(c); setTimeout(() => { if (!done) fail('noroom'); }, 8000); }
+      });
+      if (host) peer.on('connection', c => {
+        if (gone) return;
+        if (conn && conn.open) { c.on('open', () => { try { c.send({ t: 'full' }); } catch (e) {} setTimeout(() => c.close(), 300); }); return; }
+        attach(c);
+      });
+    };
+    start();
+  });
 }
 const ownMoves = () => G.log.filter(x => !x.pass).map(x => x.sq).join('');
 const seatPeer = (c, seat) => c.room.peers().find(x => !x.sameTab && x.kind === 'viewer' && x.presence && x.presence.k === 'rv' && x.presence.seat === seat);
 const onlineSuffix = () => G && G.mode === 'online' && ON && ON.state === 'play' && !ON.oppHere ? ' · ' + ot('away') : '';
 function onlineCard() {
-  return ''; /* GitHub sürümünde çevrim içi oda yok (claude.ai room yeteneği gerekir) */
   return `<section class="card online"><h3 class="lbl">${ot('title')}</h3><p class="meta">${ot('sub')}</p>
     <div class="field"><label class="lbl" for="onm">${ot('yourName')}</label><input id="onm" data-name="oname" maxlength="14" autocomplete="off" placeholder="${t('ph1')}" value="${esc(S.oname || '')}"></div>
     <div class="online-row"><button class="btn primary" data-act="onlineHost">${ot('host')}</button>
@@ -2786,7 +2829,7 @@ async function onlineEnter(host, id) {
   if (modal !== 'online') return;
   if (!api) { onlineFail('na'); return; }
   let room;
-  try { room = await api.join('rv-' + id); } catch (e) { onlineFail(e && e.code === 'not_permitted' ? 'na' : 'err'); return; }
+  try { room = await api.join(id, host); } catch (e) { onlineFail(e && e.code === 'noroom' ? 'noRoom' : e && e.code === 'full' ? 'full' : 'err'); return; }
   if (modal !== 'online') { try { room.leave(); } catch (e) {} return; }
   const c = ON = { room, id, seat: host ? 1 : 0, name: cleanName(S.oname), names: { 1: '', 2: '' }, state: host ? 'wait' : 'find', off: null, oppHere: true, r: 0 };
   c.off = room.onPeers(() => onlineTick());
