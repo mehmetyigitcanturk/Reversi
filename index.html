@@ -1242,7 +1242,7 @@ const STR = {
   sound: 'Ses', sLow: 'Az', sMid: 'Orta', sHigh: 'Yüksek', motion: 'Animasyon', mAuto: 'Sisteme uy', mOn: 'Açık', speed: 'Bilgisayarın hızı', slow: 'Yavaş', normal: 'Normal', fast: 'Hızlı', theme: 'Tema', themeD: 'Açık ya da koyu görünüm cihazının ayarını izler.', confirmTap: 'Hamleyi onayla', confirmD: 'İlk dokunuş önizler, ikincisi oynar. Dokunmatik ekran için.', on: 'Açık', language: 'Dil',
   keys: 'Klavye: ok tuşları ve Enter, H ipucu, U geri al, N yeni oyun, K kare haritası, M ses, Esc kapat.',
   lessonsDone: 'Dersleri bitirdin', lessonsDoneText: 'Kuralları ve temel stratejiyi biliyorsun. Sıradaki adım: Çaylak’a karşı bir oyun.', playNovice: 'Çaylak ile oyna',
-  privacy: 'Oyunun ve ayarların yalnız bu cihazda saklanır.', boardLabel: 'Reversi tahtası', cellEmpty: 'boş', cellLegal: 'oynanabilir, {f} taş çevirir', mute: 'Sesi aç ya da kapat', menu: 'Menü'
+  privacy: 'Oyunun ve ayarların yalnız bu cihazda saklanır.', privacyShare: 'Biten oyunların hamleleri, sonucu ve oyun bilgileri, adın olmadan, rastgele bir tarayıcı numarasıyla oyunun sahibine gönderilir. Ayarlardan kapatabilirsin.', share: 'Oyun verisini gönder', shareD: 'Hamleler, sonuç, puanlar, seviye, ipucu ve geri alma bilgisi, zaman, dil ve cihaz türü gider. Oyuncu adları gitmez. Veriler Google E-Tablolar’da tutulur.', boardLabel: 'Reversi tahtası', cellEmpty: 'boş', cellLegal: 'oynanabilir, {f} taş çevirir', mute: 'Sesi aç ya da kapat', menu: 'Menü'
  },
  en: {
   tagline: 'Learn by playing. One simple rule, a lifetime of strategy.', splash: 'Tap to begin',
@@ -1274,7 +1274,7 @@ const STR = {
   sound: 'Sound', sLow: 'Low', sMid: 'Medium', sHigh: 'High', motion: 'Animation', mAuto: 'Match device', mOn: 'On', speed: 'Computer speed', slow: 'Slow', normal: 'Normal', fast: 'Fast', theme: 'Theme', themeD: 'Light or dark follows your device setting.', confirmTap: 'Confirm moves', confirmD: 'First tap previews, second tap plays. For touch screens.', on: 'On', language: 'Language',
   keys: 'Keyboard: arrows and Enter, H hint, U undo, N new game, K square map, M sound, Esc close.',
   lessonsDone: 'Lessons complete', lessonsDoneText: 'You know the rules and the basic strategy. Next step: a game against Novice.', playNovice: 'Play Novice',
-  privacy: 'Your game and settings stay only on this device.', boardLabel: 'Reversi board', cellEmpty: 'empty', cellLegal: 'playable, flips {f}', mute: 'Turn sound on or off', menu: 'Menu'
+  privacy: 'Your game and settings stay only on this device.', privacyShare: 'Moves, results and game details of finished games are sent to the game’s owner, without your name, under a random browser number. You can turn this off in settings.', share: 'Send game data', shareD: 'Sends moves, result, scores, level, hint and undo details, time, language and device type. Player names are not sent. Data is kept in Google Sheets.', boardLabel: 'Reversi board', cellEmpty: 'empty', cellLegal: 'playable, flips {f}', mute: 'Turn sound on or off', menu: 'Menu'
  }
 };
 
@@ -1337,6 +1337,50 @@ const DESK = !coarse;
 root.classList.add(DESK ? 'desk' : 'touch');
 const S = Object.assign({ lang: (navigator.language || '').toLowerCase().startsWith('tr') ? 'tr' : 'en', theme: 'obsidian', sound: 2, lastSound: 2, motion: 'auto', speed: 'normal', coach: 'guide', level: 'novice', color: 1, name1: '', name2: '', confirm: coarse, done: [] }, store.get('settings') || {});
 const saveS = () => store.set('settings', S);
+
+/* ---------- biten oyunları toplama ---------- */
+/* Google Apps Script web uygulamasının /exec adresi. Boşsa hiçbir şey gönderilmez. */
+const COLLECT_URL = 'https://script.google.com/macros/s/AKfycbyZ_w_GKgY32IvuUf5EU5cCWF5VdbdkLHH1pm_PNeD8MqrFhsmkr0vlC7FoekAbokii/exec';
+if (typeof S.share !== 'boolean') S.share = true;
+const sharing = () => !!COLLECT_URL && S.share;
+const outbox = () => { const o = store.get('outbox'); return Array.isArray(o) ? o : []; };
+function playerId() {
+  let id = store.get('pid');
+  if (typeof id !== 'string') { id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8); store.set('pid', id); }
+  return id;
+}
+/* oyuncu adları bilerek gönderilmez */
+function queueSend(rec, ready) {
+  if (!sharing()) return;
+  const game = {};
+  for (const k of ['id', 'at', 'mode', 'level', 'human', 'moves', 'd', 'l', 'over', 'hints', 'undos', 'guided', 'hinted']) game[k] = rec[k];
+  if (rec.acc) game.acc = { 1: { acc: rec.acc[1].acc, fit: rec.acc[1].fit }, 2: { acc: rec.acc[2].acc, fit: rec.acc[2].fit } };
+  const item = { ready, body: { app: 'reversi', v: 1, player: playerId(), lang: S.lang, device: coarse ? 'touch' : 'desk', games: [game] } };
+  store.set('outbox', outbox().filter(x => x.body.games[0].id !== rec.id).concat(item).slice(-200));
+  if (ready) flushOutbox();
+}
+let flushing = false;
+async function flushOutbox() {
+  if (flushing || !sharing()) return;
+  flushing = true;
+  try {
+    for (;;) {
+      const item = outbox().find(x => x.ready);
+      if (!item || !sharing()) break;
+      const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 20000);
+      let answer;
+      try {
+        /* text/plain: tarayıcı ön istek (preflight) yapmaz, Apps Script onu yanıtlayamaz */
+        const res = await fetch(COLLECT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(item.body), signal: stop.signal });
+        answer = await res.json();
+      } finally { clearTimeout(timer); }
+      /* geçici hatada kuyrukta kalır; alıcı aynı oyunu iki kez yazmaz */
+      if (!answer || !(answer.ok || answer.error === 'invalid')) break;
+      store.set('outbox', outbox().filter(x => x.body.games[0].id !== item.body.games[0].id));
+    }
+  } catch (e) { /* sonraki açılışta ya da bağlantı gelince yeniden denenir */ }
+  flushing = false;
+}
 const t = (k, v) => { let s = STR[S.lang][k]; if (v) for (const [a, b] of Object.entries(v)) s = s.split('{' + a + '}').join(b); return s; };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -1444,7 +1488,7 @@ function deskHome(animate) {
     <aside class="dnav"><div class="brand"><span class="rule"></span><h1 class="wordmark">Reversi</h1><p>${t('tagline')}</p></div>
       <nav aria-label="${d$('menu')}">${nav.map(([k, a, b], i) => `<button class="navitem" data-tab="${k}" aria-current="${tab === k}">${kbd(i + 1)}<span><b>${a}</b><em>${b}</em></span></button>`).join('')}</nav>
       ${resume}
-      <div class="dnav-foot">${seg('lang', [['tr', 'Türkçe'], ['en', 'English']], S.lang, t('language'))}<div class="foot-row"><button class="tool" data-act="settings">${icon('gear')}<span>${t('settings')}</span></button><button class="tool" data-act="mute" data-icononly aria-label="${t('mute')}">${icon(S.sound ? 'sound' : 'mute')}</button></div><p class="meta">${t('privacy')}</p></div></aside>
+      <div class="dnav-foot">${seg('lang', [['tr', 'Türkçe'], ['en', 'English']], S.lang, t('language'))}<div class="foot-row"><button class="tool" data-act="settings">${icon('gear')}<span>${t('settings')}</span></button><button class="tool" data-act="mute" data-icononly aria-label="${t('mute')}">${icon(S.sound ? 'sound' : 'mute')}</button></div><p class="meta">${t(sharing() ? 'privacyShare' : 'privacy')}</p></div></aside>
     <section class="dpane" data-tabpane="${tab}">${pane}</section></main>`;
   if (tab === 'records') fillMissing();
 }
@@ -1622,9 +1666,11 @@ function recordFinished() {
   if (G.hintKeys) rec.hinted = rp.steps.map((s, i) => G.hintKeys.includes(s.b.join('') + s.p) ? i + 1 : 0).filter(Boolean);
   const g = G;
   g.accDone = null; g.savedOk = upsertRecord(rec); g.rec = rec;
+  queueSend(rec, false);
   analyseSteps(rp.steps, () => {}, list => {
     rec.acc = summarise(list, rec, rp.steps);
     if (records().some(x => x.id === rec.id)) upsertRecord(rec);
+    queueSend(rec, true);
     if (G === g) { g.accDone = rec.acc; fillEndAcc(); if (screen === 'game') refresh(); }
   }, () => true);
 }
@@ -1666,7 +1712,7 @@ function recordsPane() {
   const rows = list.map(r => `<button class="rrow" data-open="${r.id}"><span class="r-date">${fmtDate(r.at)}</span><span class="r-game"><b>${esc(recTitle(r))}</b><em>${esc(recResult(r))}</em></span><span class="r-score">${mini(1)}${r.d} ${mini(2)}${r.l}</span><span class="r-acc">${acc(r, 1)}${acc(r, 2)}</span><span class="r-n">${r.moves.length / 2}</span></button>`).join('');
   return `<header class="ph"><div><h2>${rt('records')}</h2><p>${rt('recSub')}</p></div><div class="ph-tools">${all.length ? `<button class="btn" data-act="exportAll">${rt('expAll')}</button>` : ''}<button class="btn" data-act="importGame">${rt('imp')}</button></div></header>
   <div class="rstats">${stat(all.length, rt('games'))}${stat(`${st.w} / ${st.d} / ${st.l}`, rt('wdl'))}${stat(fmtAcc(st.avg), st.n ? rt('avg', { n: st.n }) : rt('accuracy'))}<div class="stat trendbox"><span>${rt('trend')}</span>${trendSVG(all)}</div></div>
-  <div class="rtools">${seg('recFilter', [['all', rt('all')], ['ai', rt('fAi')], ['friend', rt('fFr')]], f, rt('records'))}<p class="meta">${rt('localOnly')}</p></div>
+  <div class="rtools">${seg('recFilter', [['all', rt('all')], ['ai', rt('fAi')], ['friend', rt('fFr')]], f, rt('records'))}<p class="meta">${rt('localOnly')}${sharing() ? ' ' + t('privacyShare') : ''}</p></div>
   ${list.length ? `<div class="rtable"><div class="rrow rhead" aria-hidden="true"><span>${rt('date')}</span><span>${rt('game')}</span><span>${rt('result')}</span><span>${rt('accuracy')}</span><span class="r-n">${rt('moveCount')}</span></div><div class="rbody">${rows}</div></div>` : `<div class="rempty"><p>${rt(all.length ? 'emptyF' : 'empty')}</p>${all.length ? '' : `<button class="btn primary" data-act="goPlay">${rt('playOne')}</button>`}</div>`}
   <details class="how"><summary>${rt('how')}</summary><p>${rt('howText')}</p></details>`;
 }
@@ -1827,14 +1873,11 @@ function vControl(what) {
 }
 /* ---------- dışa ve içe aktarma ---------- */
 let DL = null;
-/* claude.ai dışında (örn. GitHub Pages) tarayıcının kendi indirmesi kullanılır */
-const browserDownload = { save({ filename, data }) {
-  const url = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
-  const a = Object.assign(document.createElement('a'), { href: url, download: filename });
-  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-  return Promise.resolve();
+if (!window.claude) DL = { save({ filename, data }) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' })); a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); return Promise.resolve();
 } };
-try { if (window.claude && window.claude.use) window.claude.use('downloads').then(d => { DL = d; const el = $('#dlBtn'); if (el && d) el.hidden = false; }, () => {}); else DL = browserDownload; } catch (e) {}
+try { if (window.claude && window.claude.use) window.claude.use('downloads').then(d => { DL = d; const el = $('#dlBtn'); if (el && d) el.hidden = false; }, () => {}); } catch (e) {}
 const EXPORT_FIELDS = ['id', 'at', 'mode', 'level', 'human', 'names', 'moves', 'd', 'l', 'over', 'hints', 'undos', 'guided', 'hinted'];
 function exportText(list) {
   const games = list.map(r => { const o = {}; for (const k of EXPORT_FIELDS) o[k] = r[k]; if (r.acc) o.acc = { 1: r.acc[1].acc, 2: r.acc[2].acc }; return o; });
@@ -1966,7 +2009,7 @@ function home(animate = true) {
         <button class="btn primary" data-act="startFriend">${t('play')}</button></section>
     </div>
     <button class="btn rec-link" data-act="records">${rt('records')} (${records().length})</button>
-    <footer>${t('privacy')}</footer></main>`;
+    <footer>${t(sharing() ? 'privacyShare' : 'privacy')}</footer></main>`;
 }
 
 /* ---------- oyun ---------- */
@@ -2367,7 +2410,7 @@ function settingsHTML() {
   ${row('coachMode', 'coach', [['guide', t('guide')], ['plain', t('plain')], ['off', t('off')]])}<p class="meta">${t(S.coach + 'D')}</p>
   ${row('speed', 'speed', [['slow', t('slow')], ['normal', t('normal')], ['fast', t('fast')]])}
   ${row('confirmTap', 'confirm', [[true, t('on')], [false, t('off')]])}<p class="meta">${t('confirmD')}</p>
-  ${screen === 'home' ? '' : ''}<p class="meta keys">${t('keys')}</p>`;
+  ${COLLECT_URL ? row('share', 'share', [[true, t('on')], [false, t('off')]]) + `<p class="meta">${t('shareD')}</p>` : ''}<p class="meta keys">${t('keys')}</p>`;
 }
 function confirmBox(text, act) {
   openModal('confirm', `<h2>${t('sure')}</h2><p>${text}</p><div class="row"><button class="btn" data-act="closeModal">${t('cancel')}</button><button class="btn primary" data-act="${act}">${t('cont')}</button></div>`);
@@ -2377,7 +2420,8 @@ function guardNew(fn) { if (store.get('save')) { pending = fn; confirmBox(t('ove
 
 function setValue(name, v) {
   if (name === 'sound' || name === 'color') v = +v;
-  if (name === 'confirm') v = v === 'true';
+  if (name === 'confirm' || name === 'share') v = v === 'true';
+  if (name === 'share' && !v) store.set('outbox', null);
   S[name] = v; if (name === 'sound' && v) S.lastSound = v; saveS(); applyLook(); SFX.play('click');
   if (modal === 'settings') {
     const sc = $('.box').scrollTop; openModal('settings', settingsHTML(), 'sheet', true); $('.box').scrollTop = sc;
@@ -2517,6 +2561,9 @@ document.addEventListener('keydown', e => {
   else if (k === 'k' && DESK && G.mode !== 'lesson') ACT.map();
 });
 
+/* sayfa analiz bitmeden kapandıysa oyun puansız gider; puan hamlelerden yeniden hesaplanabilir */
+if (outbox().length) { store.set('outbox', outbox().map(x => Object.assign(x, { ready: true }))); flushOutbox(); }
+addEventListener('online', flushOutbox);
 addEventListener('resize', fit); fit();
 applyLook();
 new MutationObserver(() => applyLook()).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
