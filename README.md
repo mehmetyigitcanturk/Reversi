@@ -9,6 +9,9 @@ Tek dosyalık, bağımlılıksız Reversi (Türkçe ve İngilizce). Bilgisayara 
 
 Yerelde denemek için: `python3 -m http.server` ve `http://localhost:8000`.
 
+## Logo
+`logo/` içinde koyu ve açık zeminli SVG + 512 px PNG; `favicon.svg`, `favicon.ico`, `apple-touch-icon.png` kökte ve `index.html`'e bağlı. Yalnız simge var (başlık yazısı yok). Marka/benzerlik araştırması yapılmadı.
+
 ## Test
 `node test/engine.test.js` (kural motoru: bilinen Othello hamle sayıları ve koç analizi).
 
