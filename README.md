@@ -1,6 +1,6 @@
 # Reversi
 
-Tek dosyalık, bağımlılıksız Reversi (Türkçe ve İngilizce). Bilgisayara karşı (Çaylak, Kolay, Orta, Zor) ya da aynı ekranda iki kişi; 8 ders, koç, maç kaydı ve inceleme, satranç saati, 4 tema, ses.
+Tek dosyalık, bağımlılıksız Reversi (Türkçe ve İngilizce). Bilgisayara karşı (Çaylak, Kolay, Orta, Zor) ya da aynı ekranda iki kişi; 17 ders (kurallar, köşe ve kenar, hareket alanı, oyun sonu), koç, maç kaydı ve inceleme, satranç saati, 4 tema, ses.
 
 ## Yayımlama (GitHub Pages)
 1. Bu klasörün içeriğini bir depoya yükle (`index.html`, `fonts/`, `.nojekyll` ve diğerleri).
